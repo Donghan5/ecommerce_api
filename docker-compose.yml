@@ -1,63 +1,66 @@
-version: '3.8'
+# docker compose up -d                  PostgreSQL and Redis, for local development
+# docker compose --profile app up -d    everything, including both services
 services:
-  # NestJS is commented out because 'npm run test:e2e' runs locally on your machine.
-  # keeping it enabled might cause port 3000 conflicts.
-  # nestjs:
-  #   image: node:18-alpine
-  #   container_name: nestjs_app
-  #   ports:
-  #     - "3000:3000"
-  #   volumes:
-  #     - ./:/usr/src/app
-  #   working_dir: /usr/src/app
-  #   command: npm run start:dev
-  #   environment:
-  #     - NODE_ENV=development
-  #     - POSTGRES_HOST=postgres
-  #   depends_on:
-  #     - postgres
-  #     - redis
-
   postgres:
     image: postgres:13
-    container_name: postgres_db
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     environment:
-      - POSTGRES_USER=nestjs_user
-      - POSTGRES_PASSWORD=nestjs_password
-      - POSTGRES_DB=nestjs_db
+      POSTGRES_USER: ${POSTGRES_USER:-nestjs_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nestjs_password}
+      POSTGRES_DB: ${POSTGRES_DB:-nestjs_db}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h localhost -U nestjs_user -d nestjs_db"]
-      interval: 10s
+      # -h: during the first start the server listens only on its socket
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
       timeout: 5s
-      retries: 10
-      start_period: 30s
+      retries: 30
 
   redis:
     image: redis:alpine
-    container_name: redis_db
     ports:
-      - "6379:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
 
-  go: 
-    image: golang:1.20-alpine # Updated to 1.20 for v9 redis compatibility
-    container_name: go_app
-    ports:
-      - "8080:8080" # Exposed so your local NestJS tests can hit http://localhost:8080
-    volumes:
-      - ./:/app # Mount the root directory so it sees 'src/main.go'
+  go:
+    image: golang:1.24-alpine
+    profiles: [app]
     working_dir: /app
-    command: go run src/main.go # Adjusted path to match your project structure
+    command: go run .
+    volumes:
+      - ./go-service:/app
+    environment: &service-environment
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-nestjs_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nestjs_password}
+      POSTGRES_DB: ${POSTGRES_DB:-nestjs_db}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      GO_PORT: 8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  nestjs:
+    image: node:22-alpine
+    profiles: [app]
+    working_dir: /app
+    command: sh -c "npm ci && npm run build && node dist/main"
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - node_modules:/app/node_modules
+      - dist:/app/dist
+    env_file: .env
     environment:
-      - GO_PORT=8080
-      - POSTGRES_HOST=postgres # Hostname matches the service name above
-      - POSTGRES_USER=nestjs_user
-      - POSTGRES_PASSWORD=nestjs_password
-      - POSTGRES_DB=nestjs_db
-      - REDIS_ADDR=redis:6379
+      <<: *service-environment
+      PORT: 3000
+      GO_ADDRESS: http://go:8080
     depends_on:
       postgres:
         condition: service_healthy
@@ -65,6 +68,6 @@ services:
         condition: service_started
 
 volumes:
-    pgdata:
-      driver: local
-      name: pgdata
+  pgdata:
+  node_modules:
+  dist:

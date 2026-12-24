@@ -1,15 +1,17 @@
-import { IsNotEmpty, IsOptional, IsString, IsUUID, IsInt, Min } from "class-validator";
+import { IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Min } from 'class-validator';
 
 export class CreateCategoryDto {
-    @IsNotEmpty()
+	@IsNotEmpty()
 	@IsString()
-    name!: string;
+	name!: string;
 
 	@IsOptional()
 	@IsUUID(4, { message: 'parent category must be uuid' })
-    parentId?: string;
+	parentId?: string;
 
+	/** Made from the name if missing. */
 	@IsOptional()
+	@IsNotEmpty()
 	@IsString()
 	slug?: string;
 

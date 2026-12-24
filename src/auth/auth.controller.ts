@@ -1,34 +1,33 @@
-import 'jsonwebtoken';
-import { AuthService } from './auth.service';
-import { Request, Body, Controller, Post, UseGuards, Get } from '@nestjs/common';
+import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { CreateUserDto } from '../users/dto/create-user.dto';
+import { AuthUser, CurrentUser } from './auth-user';
+import { AuthService } from './auth.service';
 
 @Controller('auth')
 export class AuthController {
-	constructor(private authService: AuthService) { }
+	constructor(private readonly authService: AuthService) {}
 
+	@Post('register')
+	register(@Body() dto: CreateUserDto) {
+		return this.authService.register(dto);
+	}
 
-	@UseGuards(AuthGuard('local'))
 	@Post('login')
-	async login(@Request() req: any) {
-		return this.authService.login(req.user);
+	@UseGuards(AuthGuard('local'))
+	login(@CurrentUser() user: AuthUser) {
+		return this.authService.login(user);
 	}
 
 	@Get('google')
 	@UseGuards(AuthGuard('google'))
-	async googleLogin(@Request() req: any) {
-		// Guard send the request to google
+	googleLogin() {
+		// The guard redirects to Google.
 	}
 
 	@Get('google/redirect')
 	@UseGuards(AuthGuard('google'))
-	async googleLoginCallback(@Request() req: any) {
-		return this.authService.login(req.user);
-	}
-
-	@Post('register')
-	async register(@Body() registerDto: CreateUserDto) {
-		return this.authService.register(registerDto);
+	googleLoginCallback(@CurrentUser() user: AuthUser) {
+		return this.authService.login(user);
 	}
 }

@@ -1,52 +1,50 @@
-import { Injectable } from "@nestjs/common";
-import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
-import { User } from "./entity/user.entity";
-import { CreateUserDto } from "./dto/create-user.dto";
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { UserAddress } from './entity/user_addresses.entity';
+import { User } from './entity/user.entity';
 
+/** The password hash is only loaded by findLocalUserWithPassword. */
 @Injectable()
 export class UserService {
 	constructor(
 		@InjectRepository(User)
-		private userRepository: Repository<User>
-	) { }
+		private readonly users: Repository<User>,
+		@InjectRepository(UserAddress)
+		private readonly addresses: Repository<UserAddress>,
+	) {}
 
-	async findByEmail(email: string): Promise<User | null> {
-		const user = await this.userRepository.findOne({ 
-			where: { email: email },
-		});
-		return user;
+	create(user: Partial<User>): Promise<User> {
+		return this.users.save(this.users.create(user));
 	}
 
-	async findAll(): Promise<User[]> {
-		return this.userRepository.find();
+	findAll(): Promise<User[]> {
+		return this.users.find();
 	}
 
-	async getUserWithAddresses(userId: string) {
-		const user = this.userRepository.findOne({
-			where: { id: userId },
-			relations: ['addresses'],
-		});
+	findByEmail(email: string): Promise<User | null> {
+		return this.users.findOneBy({ email });
 	}
 
-	async getProfile(userId: string) {
-		const user = this.userRepository.findOne({
-			where: { id: userId },
-			select: ['id', 'email', 'firstName', 'lastName'],
+	findLocalUserWithPassword(email: string) {
+		return this.users.findOne({
+			where: { email, provider: 'local' },
+			select: { id: true, email: true, role: true, passwordHash: true },
 		});
 	}
 
-	async getUserProvider(userId: string): Promise<string> {
-		const user = await this.userRepository.findOne({
-			where: { id: userId },
-			select: ['provider'],
+	async getProfile(id: string) {
+		const profile = await this.users.findOne({
+			where: { id },
+			select: { id: true, email: true, firstName: true, lastName: true, provider: true },
 		});
-		// if not found, default to 'local'
-		return user?.provider || 'local';
+		if (!profile) {
+			throw new NotFoundException(`User with ID ${id} not found`);
+		}
+		return profile;
 	}
 
-	async create(createUserDto: CreateUserDto): Promise<User> {
-		const user = this.userRepository.create(createUserDto);
-		return this.userRepository.save(user);
+	getAddresses(userId: string): Promise<UserAddress[]> {
+		return this.addresses.findBy({ user: { id: userId } });
 	}
 }

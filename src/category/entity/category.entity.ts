@@ -1,32 +1,37 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, OneToMany, JoinColumn } from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
 import { Product } from '../../product/entity/product.entity';
+
+/** The Go service reads this table, so its queries depend on the column names. */
 @Entity('categories')
 export class Category {
-    @PrimaryGeneratedColumn('uuid')
-    id!: string;
+	@PrimaryGeneratedColumn('uuid')
+	id!: string;
 
-    @ManyToOne(() => Category, (category) => category.children, { nullable: true, onDelete: 'CASCADE' })
-    @JoinColumn({ name: 'parent_id' })
-    parentCategory!: Category | null;
+	@Column('uuid', { name: 'parent_id', nullable: true })
+	parentId!: string | null;
 
-    @OneToMany(() => Category, (category) => category.parentCategory)
-    children!: Category[];
+	@ManyToOne(() => Category, (category) => category.children, { onDelete: 'CASCADE' })
+	@JoinColumn({ name: 'parent_id' })
+	parentCategory!: Category | null;
 
-    @Column({ type: 'varchar', length: 255 })
-    name!: string;
+	@OneToMany(() => Category, (category) => category.parentCategory)
+	children!: Category[];
 
-    @Column({ type: 'varchar', length: 255, unique: true })
-    slug!: string;
+	@Column('varchar', { length: 255 })
+	name!: string;
 
-    @Column({ type: 'text', nullable: true })
-    description!: string;
+	@Column('varchar', { length: 255, unique: true })
+	slug!: string;
 
-    @Column({ type: 'int', default: 0 })
-    displayOrder!: number;
+	@Column('text', { nullable: true })
+	description!: string | null;
 
-    @Column({ type: 'boolean', default: true })
-    isActive!: boolean;
+	@Column('int', { name: 'display_order', default: 0 })
+	displayOrder!: number;
 
-    @OneToMany(() => Product, (product) => product.category)
-    products!: Product[];
+	@Column('boolean', { name: 'is_active', default: true })
+	isActive!: boolean;
+
+	@OneToMany(() => Product, (product) => product.category)
+	products!: Product[];
 }

@@ -28,10 +28,10 @@ GET {{baseUrl}}/categories
 # 3. 재고 확인 (Inventory)
 # -----------------------
 
-### 재고 조회 (Go Service Direct)
+### 재고 조회 (Go 서비스에 직접 요청)
 # 목록 조회 후 얻은 variant_id를 입력하세요
 @variantId = 여기에_VariantID_입력
-GET {{baseUrl}}/inventory/check/{{variantId}}
+GET http://localhost:8080/inventory/check/{{variantId}}
 
 
 # -----------------------

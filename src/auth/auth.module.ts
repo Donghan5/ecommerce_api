@@ -1,25 +1,22 @@
-import { Module } from "@nestjs/common";
-import { JwtModule } from "@nestjs/jwt";
-import { PassportModule } from "@nestjs/passport";
-import { AuthService } from "./auth.service";
-import { GoogleStrategy } from "./google.strategy";
-import { LocalStrategy } from "./local.strategy";
-import { AuthController } from "./auth.controller";
-import { UserModule } from "../users/user.module";
-import { ConfigModule } from "@nestjs/config";
-import { JwtStrategy } from "./jwt.strategy";
-import { ConfigService } from "@nestjs/config";
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtModule } from '@nestjs/jwt';
+import { PassportModule } from '@nestjs/passport';
+import { UserModule } from '../users/user.module';
+import { AuthController } from './auth.controller';
+import { AuthService } from './auth.service';
+import { GoogleStrategy } from './google.strategy';
+import { JwtStrategy } from './jwt.strategy';
+import { LocalStrategy } from './local.strategy';
 
 @Module({
 	imports: [
 		UserModule,
 		PassportModule,
-		ConfigModule,
 		JwtModule.registerAsync({
-			imports: [ConfigModule],
 			inject: [ConfigService],
-			useFactory: async (configService: ConfigService) => ({
-				secret: configService.get<string>('JWT_SECRET'),
+			useFactory: (config: ConfigService) => ({
+				secret: config.getOrThrow<string>('JWT_SECRET'),
 				signOptions: { expiresIn: '1h' },
 			}),
 		}),
@@ -27,4 +24,4 @@ import { ConfigService } from "@nestjs/config";
 	providers: [AuthService, GoogleStrategy, LocalStrategy, JwtStrategy],
 	controllers: [AuthController],
 })
-export class AuthModule { }
+export class AuthModule {}

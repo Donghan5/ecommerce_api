@@ -1,60 +1,50 @@
-import { Module, Global } from '@nestjs/common';
+import { Module, ValidationPipe } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_PIPE } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import Redis from 'ioredis';
-
-import { ProductModule } from './product/product.module';
-import { UserModule } from './users/user.module';
 import { AuthModule } from './auth/auth.module';
-import { OrderModule } from './order/order.module';
 import { CartModule } from './cart/cart.module';
 import { CategoryModule } from './category/category.module';
+import { OrderModule } from './order/order.module';
 import { PaymentModule } from './payment/payment.module';
+import { ProductModule } from './product/product.module';
+import { UserModule } from './users/user.module';
 
-@Global()
 @Module({
-  imports: [
-    ConfigModule.forRoot({
-      isGlobal: true, 
-      envFilePath: '.env',
-    }),
-
-    TypeOrmModule.forRootAsync({
-      imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        type: 'postgres',
-        host: configService.get<string>('POSTGRES_HOST'),
-        port: configService.get<number>('POSTGRES_PORT') || 5432,
-        username: configService.get<string>('POSTGRES_USER'),
-        password: configService.get<string>('POSTGRES_PASSWORD'),
-        database: configService.get<string>('POSTGRES_DB'),
-        entities: [__dirname + '/**/*.entity{.ts,.js}'],
-        synchronize: true, // Use with development only, disable in production
-        autoLoadEntities: true,
-      }),
-    }),
-
-    ProductModule,
-    UserModule,
-    AuthModule,
-    OrderModule,
-    CartModule,
-    CategoryModule,
-    PaymentModule,
-  ],
-  providers: [
-    {
-      provide: 'REDIS_CLIENT',
-      useFactory: (configService: ConfigService) => {
-        return new Redis({
-          host: configService.get<string>('REDIS_HOST') || 'localhost',
-          port: configService.get<number>('REDIS_PORT') || 6379,
-        });
-      },
-      inject: [ConfigService],
-    },
-  ],
-  exports: ['REDIS_CLIENT'],
+	imports: [
+		ConfigModule.forRoot({ isGlobal: true }),
+		TypeOrmModule.forRootAsync({
+			inject: [ConfigService],
+			useFactory: (config: ConfigService) => ({
+				type: 'postgres',
+				host: config.get('POSTGRES_HOST'),
+				port: config.get<number>('POSTGRES_PORT') || 5432,
+				username: config.get('POSTGRES_USER'),
+				password: config.get('POSTGRES_PASSWORD'),
+				database: config.get('POSTGRES_DB'),
+				autoLoadEntities: true,
+				// Creates and changes the tables from the entities. For development only.
+				synchronize: true,
+			}),
+		}),
+		AuthModule,
+		CartModule,
+		CategoryModule,
+		OrderModule,
+		PaymentModule,
+		ProductModule,
+		UserModule,
+	],
+	providers: [
+		{
+			// Rejects unknown or invalid fields before a controller sees them.
+			provide: APP_PIPE,
+			useValue: new ValidationPipe({
+				whitelist: true,
+				forbidNonWhitelisted: true,
+				transform: true,
+			}),
+		},
+	],
 })
 export class AppModule {}

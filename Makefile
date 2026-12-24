@@ -1,16 +1,19 @@
-.PHONY: up down
+.PHONY: up app down test
 
-# Color codes for terminal output
-GREEN := \033[0;32m
-RED := \033[0;31m
-NC := \033[0m
+# PostgreSQL and Redis; then start the services with "npm run dev"
+up: .env
+	docker compose up -d --wait
 
-check-env:
-	@./check_env.sh
+# Everything in containers
+app: .env
+	docker compose --profile app up -d
 
-up:
-	@echo "Starting up the containers..."
-	docker-compose up -d
 down:
-	@echo "Shutting down the containers..."
-	docker-compose down
+	docker compose --profile app down
+
+test:
+	./run_e2e_tests.sh
+
+.env:
+	@echo "Create .env first: cp .env.example .env"
+	@exit 1

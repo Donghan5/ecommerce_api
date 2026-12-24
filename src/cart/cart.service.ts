@@ -1,119 +1,65 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { randomUUID } from 'crypto';
 import { Repository } from 'typeorm';
-import { Cart } from './entity/cart.entity';
-import { CartItem } from './entity/cart_item.entity';
-import { ProductVariant } from '../product/entity/product_variant.entity';
-import { CartItemDto } from './dto/cart-item.dto';
-import { BadRequestException } from '@nestjs/common';
 import { Inventory } from '../inventory/entity/inventory.entity';
+import { CartItemDto } from './dto/cart-item.dto';
+import { CartItem } from './entity/cart_item.entity';
+import { Cart } from './entity/cart.entity';
 
 @Injectable()
 export class CartService {
 	constructor(
 		@InjectRepository(Cart)
-		private cartRepository: Repository<Cart>,
+		private readonly carts: Repository<Cart>,
 		@InjectRepository(CartItem)
-		private cartItemRepository: Repository<CartItem>,
-		@InjectRepository(ProductVariant)
-		private productVariantRepository: Repository<ProductVariant>,
+		private readonly items: Repository<CartItem>,
 		@InjectRepository(Inventory)
-		private inventoryRepository: Repository<Inventory>,
-	) { }
+		private readonly inventories: Repository<Inventory>,
+	) {}
 
-	async createCart(userId?: string): Promise<Cart> {
-		const cart = this.cartRepository.create({
-			items: [],
-			sessionId: `sess_${Date.now()}_${Math.random().toString(36).substring(7)}`, // mock session ID
-		});
-		return this.cartRepository.save(cart);
+	createCart(): Promise<Cart> {
+		return this.carts.save(this.carts.create({ items: [], sessionId: `sess_${randomUUID()}` }));
 	}
 
 	async getCart(cartId: string): Promise<Cart> {
-		const cart = await this.cartRepository.findOne({
+		const cart = await this.carts.findOne({
 			where: { id: cartId },
 			relations: ['items', 'items.variant'],
 		});
-
 		if (!cart) {
 			throw new NotFoundException(`Cart with ID ${cartId} not found`);
 		}
-
 		return cart;
 	}
 
-	async addToCart(cartId: string, addToCartDto: CartItemDto): Promise<Cart> {
-		const { variantId, quantity } = addToCartDto;
-
+	/** Adds to the quantity if the variant is already in the cart. Does not reserve stock. */
+	async addItem(cartId: string, { variantId, quantity }: CartItemDto): Promise<Cart> {
 		const cart = await this.getCart(cartId);
-		const variant = await this.productVariantRepository.findOne({ where: { id: variantId } });
+		const item = cart.items.find(({ variant }) => variant.id === variantId)
+			?? this.items.create({ cart: { id: cartId }, variant: { id: variantId }, quantity: 0 });
 
-		if (!variant) {
+		item.quantity += quantity;
+		await this.assertInStock(variantId, item.quantity);
+		await this.items.save(item);
+		return this.getCart(cartId);
+	}
+
+	async removeItem(cartId: string, variantId: string): Promise<Cart> {
+		await this.items.delete({ cart: { id: cartId }, variant: { id: variantId } });
+		return this.getCart(cartId);
+	}
+
+	private async assertInStock(variantId: string, requested: number) {
+		const inventory = await this.inventories.findOneBy({ variant: { id: variantId } });
+		if (!inventory) {
 			throw new NotFoundException(`Product Variant with ID ${variantId} not found`);
 		}
-
-		const inventory = await this.inventoryRepository.findOne({
-			where: { variant: { id: variantId }}
-		});
-
-		if (!inventory) {
-			throw new NotFoundException(`Inventory with variant ID ${variantId} not found`);
+		const available = inventory.quantityAvailable;
+		if (requested > available) {
+			throw new BadRequestException(
+				`Not enough stock for variant ${variantId} (requested: ${requested}, available: ${available})`,
+			);
 		}
-
-		let cartItem = await this.cartItemRepository.findOne({
-			where: {
-				cart: { id: cartId },
-				variant: { id: variantId },
-			},
-		});
-
-		const currentQuantityInCart = cartItem ? cartItem.quantity : 0;
-		const totalRequestedQuantity = currentQuantityInCart + quantity;
-
-		if (totalRequestedQuantity > inventory.quantityAvailable) {
-			throw new BadRequestException(`Not enough stock for variant ${variantId} (requested: ${totalRequestedQuantity}, available: ${inventory.quantityAvailable})`);
-		}
-
-		if (cartItem) {
-			// Update quantity
-			cartItem.quantity += quantity;
-		} else {
-			// Create new item
-			cartItem = this.cartItemRepository.create({
-				cart,
-				variant,
-				quantity,
-			});
-		}
-
-		await this.cartItemRepository.save(cartItem);
-
-		return this.getCart(cartId);
-	}
-
-	async removeFromCart(cartId: string, variantId: string): Promise<Cart> {
-		const cartItem = await this.cartItemRepository.findOne({
-			where: {
-				cart: { id: cartId },
-				variant: { id: variantId },
-			},
-		});
-
-		if (cartItem) {
-			await this.cartItemRepository.remove(cartItem);
-		}
-
-		return this.getCart(cartId);
-	}
-
-	async getCartItemQuantity(cartId: string, variantId: string): Promise<number> {
-		const cartItem = await this.cartItemRepository.findOne({
-			where: {
-				cart: { id: cartId },
-				variant: { id: variantId },
-			},
-		});
-
-		return cartItem ? cartItem.quantity : 0;
 	}
 }

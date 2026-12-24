@@ -18,7 +18,7 @@ export class ProductVariant {
 
 	@Column('boolean', { default: true, name: 'is_active' }) isActive!: boolean;
 
-	@ManyToOne(() => Product, (product) => product.variants)
+	@ManyToOne(() => Product, (product) => product.variants, { onDelete: 'CASCADE' })
 	@JoinColumn({ name: 'product_id' })
 	product!: Product;
 

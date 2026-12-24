@@ -19,7 +19,7 @@ export class Payment {
 
 	@CreateDateColumn({ type: 'timestamp', name: 'created_at' }) createdAt!: Date;
 
-	@ManyToOne(() => Order, (order) => order.payments)
-	@JoinColumn({ name: 'order_id' })	
+	@ManyToOne(() => Order, (order) => order.payments, { onDelete: 'CASCADE' })
+	@JoinColumn({ name: 'order_id' })
 	order!: Order;
 }

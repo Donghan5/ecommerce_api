@@ -1,14 +1,12 @@
-import { IsInt, IsNotEmpty, IsUUID, Min } from "class-validator";
-import { Type } from "class-transformer";
+import { Type } from 'class-transformer';
+import { IsInt, IsUUID, Min } from 'class-validator';
 
 export class CartItemDto {
-    @IsNotEmpty()
-    @IsUUID('4', { message: 'Not vaild UUID.' })
-    variantId!: string;
+	@IsUUID('4', { message: 'variantId must be a UUID' })
+	variantId!: string;
 
-    @IsNotEmpty()
-    @IsInt({ message: 'Not vaild integer.' })
-    @Min(1, { message: 'Not vaild integer.' })
-    @Type(() => Number)
-    quantity!: number;
+	@Type(() => Number)
+	@IsInt({ message: 'quantity must be an integer' })
+	@Min(1, { message: 'quantity must be at least 1' })
+	quantity!: number;
 }

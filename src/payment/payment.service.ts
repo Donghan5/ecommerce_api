@@ -1,59 +1,39 @@
-import { Injectable, BadRequestException } from "@nestjs/common";
-import { PaymentDto } from "./dto/payment.dto";
-import { Payment } from "./entity/payment.entity";
-import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
-import { Order } from "../order/entity/order.entity";
-import { User } from "../users/entity/user.entity";
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { randomUUID } from 'crypto';
+import { setTimeout as sleep } from 'timers/promises';
+import { Repository } from 'typeorm';
+import { Order } from '../order/entity/order.entity';
+import { Payment } from './entity/payment.entity';
 
-// mock payment service (for now, stripe)
+const PROVIDER_DELAY_MS = 1000;
+
 @Injectable()
 export class PaymentService {
 	constructor(
 		@InjectRepository(Payment)
-		private paymentRepository: Repository<Payment>,
-	) { }
+		private readonly payments: Repository<Payment>,
+	) {}
 
-	async processPayment(order: Order): Promise<Payment> {
-        await new Promise(resolve => setTimeout(resolve, 1000));
+	/** Stands in for a payment provider such as Stripe: waits a moment and always succeeds. */
+	async pay(order: Order): Promise<Payment> {
+		await sleep(PROVIDER_DELAY_MS);
+		return this.payments.save(this.payments.create({
+			order: { id: order.id },
+			provider: 'stripe_mock',
+			transactionId: `txn_${randomUUID()}`,
+			amount: order.totalAmount,
+			currency: 'USD',
+			status: 'paid',
+			idempotencyKey: `ikey_${order.id}`,
+		}));
+	}
 
-        const isSuccess = true;
-
-        if (!isSuccess) {
-            console.log(`[Mock Payment] Payment failed for Order ID: ${order.id}`);
-            throw new BadRequestException('Payment declined by provider (Mock failure)');
-        }
-
-        const mockTransactionId = `txn_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-
-        const payment = this.paymentRepository.create({
-            order: order,
-            provider: 'stripe_mock',
-            transactionId: mockTransactionId,
-            amount: order.totalAmount,
-            currency: 'USD',
-            status: 'paid',
-            idempotencyKey: `ikey_${order.id}`,
-        });
-
-        console.log(`[Mock Payment] Payment successful: ${mockTransactionId}`);
-        return this.paymentRepository.save(payment);
-    }
-
-
-	async getPaymentByUser(user: User): Promise<Payment[]> {
-		return this.paymentRepository.find({ 
-			where: {
-				order: {
-					user: {
-						id: user.id
-					}
-				}
-			},
+	getPaymentsOfUser(userId: string): Promise<Payment[]> {
+		return this.payments.find({
+			where: { order: { user: { id: userId } } },
 			relations: ['order'],
-			order: {
-				createdAt: 'DESC'
-			}
+			order: { createdAt: 'DESC' },
 		});
 	}
 }

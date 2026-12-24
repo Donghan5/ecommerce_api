@@ -1,5 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, CreateDateColumn, JoinColumn } from 'typeorm';
-import { Cart } from '../../cart/entity/cart.entity';
+import { Cart } from './cart.entity';
 import { ProductVariant } from '../../product/entity/product_variant.entity';
 
 @Entity('cart_items')
@@ -10,13 +10,11 @@ export class CartItem {
 
 	@CreateDateColumn({ type: 'timestamp', name: 'added_at' }) addedAt!: Date;
 
-	// connection with cart db (store item here)
-	@ManyToOne(() => Cart, (cart) => cart.items)
+	@ManyToOne(() => Cart, (cart) => cart.items, { onDelete: 'CASCADE' })
 	@JoinColumn({ name: 'cart_id' })
 	cart!: Cart;
 
-	// connection with variant db (store variant here)
-	@ManyToOne(() => ProductVariant)
+	@ManyToOne(() => ProductVariant, { onDelete: 'CASCADE' })
 	@JoinColumn({ name: 'variant_id' })
 	variant!: ProductVariant;
 }

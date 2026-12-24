@@ -1,7 +1,6 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, CreateDateColumn, OneToMany } from 'typeorm';
+import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
 import { Category } from '../../category/entity/category.entity';
 import { ProductVariant } from './product_variant.entity';
-import { Inventory } from '../../inventory/entity/inventory.entity';
 
 @Entity('products')
 export class Product {
@@ -10,6 +9,9 @@ export class Product {
 
 	@Column('varchar', { length: 255 })
 	name!: string;
+
+	@Column('text', { nullable: true })
+	description!: string | null;
 
 	@Column('decimal', { precision: 19, scale: 4, name: 'base_price' })
 	basePrice!: number;
@@ -20,8 +22,12 @@ export class Product {
 	@CreateDateColumn({ type: 'timestamp', name: 'created_at' })
 	createdAt!: Date;
 
-	@ManyToOne(() => Category, (category) => category.products)
-	category!: Category;
+	@Column('uuid', { name: 'category_id', nullable: true })
+	categoryId!: string | null;
+
+	@ManyToOne(() => Category, (category) => category.products, { onDelete: 'SET NULL' })
+	@JoinColumn({ name: 'category_id' })
+	category!: Category | null;
 
 	@OneToMany(() => ProductVariant, (variant) => variant.product)
 	variants!: ProductVariant[];

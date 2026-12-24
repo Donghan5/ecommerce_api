@@ -1,30 +1,22 @@
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
-import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { AppModule } from './app.module';
 
 async function bootstrap() {
 	const app = await NestFactory.create(AppModule);
 
-	app.useGlobalPipes(
-		new ValidationPipe({
-			whitelist: true,
-			forbidNonWhitelisted: true,
-			transform: true,
-		}),
-	);
-
-	const config = new DocumentBuilder()
+	const swagger = new DocumentBuilder()
 		.setTitle('Ecommerce API')
 		.setDescription('API documentation for the Ecommerce platform')
 		.setVersion('1.0')
 		.addBearerAuth()
 		.build();
-	const document = SwaggerModule.createDocument(app, config);
-	SwaggerModule.setup('api', app, document);
+	SwaggerModule.setup('api', app, SwaggerModule.createDocument(app, swagger));
 
 	const port = process.env.PORT || 3000;
 	await app.listen(port);
-	console.log(`NestJS application is running on: http://localhost:${port}`);
+	Logger.log(`Listening on http://localhost:${port}, documentation at /api`, 'Bootstrap');
 }
+
 bootstrap();

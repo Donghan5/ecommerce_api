@@ -1,34 +1,32 @@
-import { Controller, Post, Body, Param, Delete, Get } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { CartService } from './cart.service';
 import { CartItemDto } from './dto/cart-item.dto';
 
+/** Carts work without a login: whoever knows the ID of a cart can use it. */
 @Controller('carts')
 export class CartController {
-	constructor(private readonly cartService: CartService) { }
+	constructor(private readonly cartService: CartService) {}
 
 	@Post()
-	async createCart() {
+	createCart() {
 		return this.cartService.createCart();
 	}
 
 	@Get(':cartId')
-	async getCart(@Param('cartId') cartId: string) {
+	getCart(@Param('cartId', ParseUUIDPipe) cartId: string) {
 		return this.cartService.getCart(cartId);
 	}
 
 	@Post(':cartId/items')
-	async addToCart(
-		@Param('cartId') cartId: string,
-		@Body() cartItemDto: CartItemDto,
-	) {
-		return this.cartService.addToCart(cartId, cartItemDto);
+	addItem(@Param('cartId', ParseUUIDPipe) cartId: string, @Body() dto: CartItemDto) {
+		return this.cartService.addItem(cartId, dto);
 	}
 
 	@Delete(':cartId/items/:variantId')
-	async removeFromCart(
-		@Param('cartId') cartId: string,
-		@Param('variantId') variantId: string,
+	removeItem(
+		@Param('cartId', ParseUUIDPipe) cartId: string,
+		@Param('variantId', ParseUUIDPipe) variantId: string,
 	) {
-		return this.cartService.removeFromCart(cartId, variantId);
+		return this.cartService.removeItem(cartId, variantId);
 	}
 }

@@ -1,43 +1,42 @@
-import { Controller, Post, Get, Param, Body, Patch, Delete, Req, UseGuards } from "@nestjs/common";
-import { AuthGuard } from "@nestjs/passport";
-import { Request } from "express";
-import { OrderService } from "./order.service";
-import { CreateOrderDto } from "./dto/create-order.dto";
-
-interface RequestWithUser extends Request {
-    user: any;
-}
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { AuthUser, CurrentUser } from '../auth/auth-user';
+import { AdminOnly, LoggedIn } from '../auth/decorators/access.decorators';
+import { CreateOrderDto } from './dto/create-order.dto';
+import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
+import { OrderService } from './order.service';
 
 @Controller('order')
-@UseGuards(AuthGuard('jwt'))
+@LoggedIn()
 export class OrderController {
-    constructor(private orderService: OrderService) { }
+	constructor(private readonly orderService: OrderService) {}
 
-    @Post()
-    async createOrder(@Body() orderDto: CreateOrderDto, @Req() req: RequestWithUser) {
-        return this.orderService.createOrder(req.user, orderDto.items);
-    }
+	@Post()
+	create(@Body() dto: CreateOrderDto, @CurrentUser() user: AuthUser) {
+		return this.orderService.create(user, dto);
+	}
 
-    @Get()
-    async getAllOrders(@Req() req: RequestWithUser) {
-        return this.orderService.getAllOrders(req.user);
-    }
+	@Get()
+	findMine(@CurrentUser() user: AuthUser) {
+		return this.orderService.findOfUser(user.id);
+	}
 
-    @Get(':id')
-    async getOrderById(@Param('id') id: string, @Req() req: RequestWithUser) {
-        return this.orderService.getOrderById(id, req.user);
-    }
+	@Get(':id')
+	findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+		return this.orderService.findOne(id, user);
+	}
 
-    @Patch(':id')
-    async updateOrderStatus(
-        @Param('id') id: string, 
-        @Body() body: { status: string }
-    ) {
-        return this.orderService.updateOrderStatus(id, body.status);
-    }
+	@Patch(':id')
+	updateStatus(
+		@Param('id', ParseUUIDPipe) id: string,
+		@Body() dto: UpdateOrderStatusDto,
+		@CurrentUser() user: AuthUser,
+	) {
+		return this.orderService.updateStatus(id, dto.status, user);
+	}
 
-    @Delete(':id')
-    async deleteOrder(@Param('id') id: string) {
-        return this.orderService.deleteOrder(id);
-    }
+	@Delete(':id')
+	@AdminOnly()
+	remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+		return this.orderService.remove(id, user);
+	}
 }

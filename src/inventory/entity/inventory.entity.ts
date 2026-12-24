@@ -13,7 +13,7 @@ export class Inventory {
 
 	@Column('timestamp', { name: 'last_restored_at' }) lastRestoredAt!: Date;
 
-	@ManyToOne(() => ProductVariant, (variant) => variant.inventories)
+	@ManyToOne(() => ProductVariant, (variant) => variant.inventories, { onDelete: 'CASCADE' })
 	@JoinColumn({ name: 'variant_id' })
 	variant!: ProductVariant;
 }

@@ -1,129 +1,109 @@
 # E-commerce API
 
-This is an e-commerce backend API project built using NestJS and Go (Golang). It adopts a hybrid architecture to leverage the strengths of both languages: NestJS for the main business logic and Go for high-performance tasks like inventory management.
+The backend of a small shop: users, a catalogue, carts, orders and payments. It consists of two services that share one PostgreSQL database.
 
-## 📚 Tech Stack
+- **NestJS** (`src/`) is the public API. It handles logins, checks permissions and input, and runs the order process.
+- **Go** (`go-service/`) answers the read-heavy catalogue requests and is the only place that changes the stock. Only NestJS calls it.
 
-### Backend
-- **Main Framework**: NestJS (TypeScript)
-- **Microservice/Service**: Go (Golang) + Gin Framework
-- **Database**: PostgreSQL
-- **ORM**: TypeORM (NestJS), `database/sql` (Go)
-- **Caching & Session**: Redis
-- **Authentication**: Passport (JWT, Google OAuth, Local)
-- **API Documentation**: Swagger (OpenAPI)
+```
+client ──> NestJS :3000 ──> Go :8080
+              │   │           │   │
+              │   └── Redis <─┘   │     Redis caches the category tree
+              └──── PostgreSQL <──┘
+```
 
-### Infrastructure & Tools
-- **Containerization**: Docker, Docker Compose
-- **Testing**: Jest, Supertest (E2E Testing)
-- **Automation**: Makefile
+## How an order works
 
-## 🚀 Features
+1. NestJS saves the order as `pending`, with a copy of the current names and prices.
+2. For each item it asks the Go service to decrease the stock. Check and change are a single SQL statement, so two buyers cannot get the same last item.
+3. The payment is recorded. The payment provider is a mock that always succeeds after a second.
+4. The order becomes `confirmed`. If any step fails, the items go back into the stock and the order is deleted.
 
-### NestJS Service (Main Application)
-- **Authentication**: Local login, Google OAuth, and JWT-based authentication/authorization.
-- **Users**: User profile and address management.
-- **Products**: Basic CRUD operations for products (Create, Read, Update).
-- **Categories**: Product category management.
-- **Cart**: Add, update, and remove items in the shopping cart.
-- **Orders**: Order creation and management.
-- **Payment**: Payment processing integration.
+Cancelling an order puts its items back, once.
 
-### Go Service (Performance/Microservice)
-- **Inventory Management**: Handle stock checks (`check`), increases (`increase`), and decreases (`decrease`).
-- **Optimized Product Retrieval**: High-performance API endpoints for fetching product details and lists.
-- **Category Retrieval**: Fetching category lists.
+## Setup
 
-## 🛠 Installation & Setup
+Requires Node.js 22, Go 1.23 or newer, and Docker with the Compose plugin.
 
-### 1. Prerequisites
-- Node.js (v18+)
-- Go (v1.20+)
-- Docker & Docker Compose
-
-### 2. Clone Repository & Install Dependencies
 ```bash
-# Clone the repository
-git clone [https://github.com/your-username/ecommerce-api.git](https://github.com/your-username/ecommerce-api.git)
-cd ecommerce-api
-
-# Install Node.js dependencies
-npm install
-3. Environment Configuration (.env)
-Create a .env file in the root directory and configure it based on .env.example.
+./setup.sh     # creates .env, installs packages, starts PostgreSQL and Redis
+npm run dev    # starts both services
 ```
-```
-Bash
 
+The API listens on http://localhost:3000. Swagger documentation is at http://localhost:3000/api.
+
+To run everything in containers instead, without Node.js or Go on your machine:
+
+```bash
 cp .env.example .env
-Key Variables:
+make app       # the first start takes a while
+make down
 ```
-POSTGRES_HOST, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB: Database configuration.
 
-REDIS_HOST, REDIS_PORT: Redis configuration.
+### Environment variables
 
-GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET: Google OAuth configuration.
+| Variable | Meaning |
+|---|---|
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Database, used by both services |
+| `REDIS_HOST`, `REDIS_PORT` | Cache, used by both services |
+| `GO_PORT`, `GO_ADDRESS` | Port of the Go service, and where NestJS finds it |
+| `JWT_SECRET` | Signs the login tokens. Required. |
+| `ADMIN_EMAIL` | Whoever registers with this address becomes an admin |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` | Google login. Placeholders are enough if you do not use it. |
 
-JWT_SECRET: Secret key for signing JWTs.
+## API
 
-4. Run Infrastructure (Docker)
-Start PostgreSQL, Redis, and the Go service using Docker. (I will test makefile)
+Send the token from the login as `Authorization: Bearer <token>`.
+
+| Request | Access | |
+|---|---|---|
+| `POST /auth/register`, `POST /auth/login` | everyone | Local account; the login returns the token |
+| `GET /auth/google` | everyone | Login with Google |
+| `GET /user` | admin | All users |
+| `GET /user/:id`, `GET /user/:id/addresses` | owner, admin | Profile and addresses |
+| `GET /categories`, `GET /categories/:id` | everyone | Category tree, or one category |
+| `POST /categories`, `PATCH`/`DELETE /categories/:id` | admin | |
+| `GET /products`, `GET /products/:id` | everyone | |
+| `POST /products`, `PATCH`/`DELETE /products/:id` | admin | |
+| `POST /products/:id/variants` | admin | Something that can be bought, with its stock |
+| `POST /carts`, `GET /carts/:id` | everyone | |
+| `POST /carts/:id/items`, `DELETE /carts/:id/items/:variantId` | everyone | |
+| `POST /order`, `GET /order` | logged in | Place an order, list your orders |
+| `GET /order/:id` | owner, admin | |
+| `PATCH /order/:id` | owner, admin | Owners can only set `cancelled` |
+| `DELETE /order/:id` | admin | |
+| `GET /payment` | logged in | Your payments |
+
+`api_test.http` contains sample requests for the REST client of VS Code or JetBrains.
+
+## Tests
+
+```bash
+make test                       # end-to-end tests of both services
+cd go-service && go test ./...  # unit tests of the Go service
 ```
-Bash
 
-# Using Makefile
-make up
-```
-# Using docker-compose directly
-```docker-compose up -d```
-Note: The NestJS service is commented out in docker-compose.yml to allow local development.
+The end-to-end tests start their own database, cache and Go service on other ports and remove them afterwards. Your development data is not touched.
 
-5. Running the Application
-To run both NestJS and Go servers in development mode simultaneously:
-```
-Bash
+## Deployment
 
-npm run dev
-```
-This command uses concurrently to execute npm run start:go and npm run start:dev together.
+`./deploy.sh up` starts the application on one EC2 instance, using the AWS CLI and your credentials. This can cost money. `./deploy.sh down` removes everything again. The current version has only been tested against stubs, not on AWS.
 
-To run them individually:
-```
-NestJS: npm run start:dev (http://localhost:3000)
+## Limitations
 
-Go: npm run start:go (http://localhost:8080)
-```
-📖 API Documentation
-Once the server is running, you can access the Swagger UI documentation at:
+- The database tables are created from the entities at startup (`synchronize: true`). There are no migrations, so this is not ready for production data.
+- The Go service has no login of its own. Do not expose its port.
+- Placing an order takes its items from the request, not from a cart.
+- Addresses can be read, but there is no request to add one.
 
-URL: http://localhost:3000/api
+## Structure
 
-🧪 Testing
-E2E Testing (End-to-End) Run E2E tests for the NestJS application using Jest.
-```
-Bash
+| Path | Content |
+|---|---|
+| `src/auth/` | Login strategies, access rules (`LoggedIn`, `AdminOnly`) |
+| `src/users/`, `src/category/`, `src/product/`, `src/cart/`, `src/order/`, `src/payment/` | One module per topic: controller, service, entities, input checks |
+| `src/go-service/`, `src/redis/` | Connections to the Go service and to Redis |
+| `go-service/` | Go service: `category/`, `inventory/`, `product/` |
+| `test/` | End-to-end tests |
 
-npm run test:e2e
-Configuration: test/jest-e2e.json, test/test.e2e-spec.ts
-```
-📂 Project Structure
-.
-├── src/
-│   ├── app.module.ts       # NestJS Main Module
-│   ├── main.ts             # NestJS Entry Point
-│   ├── main.go             # Go Entry Point (Gin Server)
-│   ├── auth/               # Authentication Module
-│   ├── users/              # Users Module
-│   ├── product/            # Product Module (Includes NestJS & Go handlers)
-│   ├── inventory/          # Inventory Module (Go implementation)
-│   ├── cart/               # Cart Module
-│   ├── order/              # Order Module
-│   └── ...
-├── test/                   # E2E Tests
-├── docker-compose.yml      # Infrastructure Configuration
-├── Makefile                # Shortcut Commands
-└── package.json            # Dependencies & Scripts
-📜 License
-This project was created for educational purposes based on roadmap.sh/projects/ecommerce-api.
-# Project License
-	link: https://roadmap.sh/projects/ecommerce-api
+Based on the [e-commerce API project](https://roadmap.sh/projects/ecommerce-api) of roadmap.sh.

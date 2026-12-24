@@ -1,81 +1,65 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
-import { UserService } from "../users/user.service";   // import users service
-import * as bcrypt from "bcrypt";
-import { User } from "../users/entity/user.entity";
-import { JwtService } from "@nestjs/jwt";
-import { CreateUserDto } from "../users/dto/create-user.dto";
-import { ConfigService } from "@nestjs/config";
+import { ConflictException, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import * as bcrypt from 'bcrypt';
+import { CreateUserDto } from '../users/dto/create-user.dto';
+import { User } from '../users/entity/user.entity';
+import { UserService } from '../users/user.service';
+import { AuthUser } from './auth-user';
+
+const SALT_ROUNDS = 10;
+
+export interface GoogleProfile {
+	email: string;
+	firstName: string;
+	lastName: string;
+	socialId: string;
+}
 
 @Injectable()
 export class AuthService {
 	constructor(
-		private userService: UserService, 
-		private jwtService: JwtService, 
-		private configService: ConfigService
-	) { }
+		private readonly users: UserService,
+		private readonly jwt: JwtService,
+		private readonly config: ConfigService,
+	) {}
 
-	// verify local user
-	async validateLocalUser(email: string, password: string): Promise<User | null> {
-		const user = await this.userService.findByEmail(email);
-
-		if (user && user.provider === 'local' && user.passwordHash) {
-			const isPasswordMatched = await bcrypt.compare(password, user.passwordHash);
-			if (isPasswordMatched) {
-				const { passwordHash, ...result } = user;
-				return result as User;
-			}
-		}
-		return null;
-	}
-
-	// verify google user
-	async validateGoogleUser(details: { email: string; firstName: string; lastName: string; socialId: string }): Promise<User | null> {
-		const user = await this.userService.findByEmail(details.email);
-		if (user && user.provider === 'google') {
-			return user;
-		}
-
-		console.log('User not found, creating new user');
-
-		const newUser = await this.userService.create({
-			email: details.email,
-			firstName: details.firstName,
-			lastName: details.lastName,
-			provider: 'google',
-			passwordHash: '',
-			socialId: details.socialId,
-		} as any);
-		return newUser;
-	}
-
-	async login(user: any) {
-		const payload = { email: user.email, sub: user.id, role: user.role };
+	login(user: AuthUser) {
 		return {
-			accessToken: this.jwtService.sign(payload),
+			accessToken: this.jwt.sign({ sub: user.id, email: user.email, role: user.role }),
 		};
 	}
 
-	async register(registerDto: CreateUserDto) {
-		const existingUser = await this.userService.findByEmail(registerDto.email);
-		if (existingUser) {
-			throw new UnauthorizedException('User already exists');
+	async register(dto: CreateUserDto): Promise<Omit<User, 'passwordHash'>> {
+		if (await this.users.findByEmail(dto.email)) {
+			throw new ConflictException('User already exists');
 		}
-
-		const salt = await bcrypt.genSalt();
-		const passwordHashed = await bcrypt.hash(registerDto.password, salt);
-
-		const adminEmail = this.configService.get<string>('ADMIN_EMAIL');
-
-		const role = registerDto.email === adminEmail ? 'admin' : 'user';
-
-		const newUser = await this.userService.create({
-			...registerDto,
+		const { passwordHash, ...user } = await this.users.create({
+			email: dto.email,
+			firstName: dto.firstName,
+			lastName: dto.lastName,
 			provider: 'local',
-			passwordHash: passwordHashed,
-			role: role,
-		} as any);
+			passwordHash: await bcrypt.hash(dto.password, SALT_ROUNDS),
+			role: dto.email === this.config.get('ADMIN_EMAIL') ? 'admin' : 'user',
+		});
+		return user;
+	}
 
-		const { passwordHash, ...result } = newUser;
-		return result;
+	/** Returns null if the email or the password is wrong. */
+	async validateLocalUser(email: string, password: string): Promise<User | null> {
+		const user = await this.users.findLocalUserWithPassword(email);
+		if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+			return null;
+		}
+		return user;
+	}
+
+	/** Creates the account on the first login. Returns null if the email has a local account. */
+	async validateGoogleUser(profile: GoogleProfile): Promise<User | null> {
+		const user = await this.users.findByEmail(profile.email);
+		if (user) {
+			return user.provider === 'google' ? user : null;
+		}
+		return this.users.create({ ...profile, provider: 'google' });
 	}
 }

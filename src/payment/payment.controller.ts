@@ -1,21 +1,15 @@
-import { Controller, Post, Get, Param, Body, Patch, Delete, Req, UseGuards } from "@nestjs/common";
-import { PaymentService } from "./payment.service";
-import { PaymentDto } from "./dto/payment.dto";
-import { AuthGuard } from "@nestjs/passport";
-import { Request } from "express";
-
-interface RequestWithUser extends Request {
-    user: any;
-}
+import { Controller, Get } from '@nestjs/common';
+import { AuthUser, CurrentUser } from '../auth/auth-user';
+import { LoggedIn } from '../auth/decorators/access.decorators';
+import { PaymentService } from './payment.service';
 
 @Controller('payment')
-@UseGuards(AuthGuard('jwt'))
+@LoggedIn()
 export class PaymentController {
-    constructor(private paymentService: PaymentService) { }
+	constructor(private readonly paymentService: PaymentService) {}
 
-	// Getting the payment history
-    @Get()
-	async getMyPayments(@Req() req: RequestWithUser) {
-		return this.paymentService.getPaymentByUser(req.user);
+	@Get()
+	getMyPayments(@CurrentUser() user: AuthUser) {
+		return this.paymentService.getPaymentsOfUser(user.id);
 	}
 }

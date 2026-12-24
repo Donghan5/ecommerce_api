@@ -1,5 +1,5 @@
-import { IsNotEmpty, IsString, IsNumber, Min, IsOptional, IsJSON } from "class-validator";
-import { Type } from "class-transformer";
+import { Type } from 'class-transformer';
+import { IsInt, IsNotEmpty, IsNumber, IsObject, IsOptional, IsString, Min } from 'class-validator';
 
 export class CreateVariantDto {
 	@IsNotEmpty()
@@ -10,24 +10,24 @@ export class CreateVariantDto {
 	@IsString()
 	sku!: string;
 
-	@IsNotEmpty()
 	@Type(() => Number)
 	@IsNumber()
 	@Min(0, { message: 'Price must be greater than or equal to 0' })
 	price!: number;
 
-	@IsNotEmpty()
 	@Type(() => Number)
-	@IsNumber()
+	@IsInt()
 	@Min(0, { message: 'Stock must be greater than or equal to 0' })
 	stock!: number;
 
-	@IsNotEmpty()
+	/** The price before a discount. The same as the price if missing. */
+	@IsOptional()
 	@Type(() => Number)
-	@Min(0, { message: 'Compare at price must be greater than or equal to 0' })
 	@IsNumber()
-	compareAtPrice!: number;
+	@Min(0, { message: 'Compare at price must be greater than or equal to 0' })
+	compareAtPrice?: number;
 
 	@IsOptional()
-	attributes?: Record<string, any>;
+	@IsObject()
+	attributes?: Record<string, unknown>;
 }
